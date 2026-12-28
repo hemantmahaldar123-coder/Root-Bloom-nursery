@@ -18,7 +18,9 @@ import { PlantDetailModal } from './components/PlantDetailModal';
 import { CartDrawer } from './components/CartDrawer';
 import { PlantFinderModal } from './components/PlantFinderModal';
 import { ProfileModal } from './components/ProfileModal';
+import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { BrandLogoMark } from './components/BotanicalIcons';
+import { mapApiPlant, nurseryApi } from './services/api';
 
 const STORAGE_KEYS = {
   cart: 'rb_nursery_cart_v1',
@@ -62,9 +64,27 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [finderOpen, setFinderOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [dbPlants, setDbPlants] = useState<Plant[] | null>(null);
+  const [dbConnected, setDbConnected] = useState<boolean>(false);
 
-  // Merge user-submitted reviews into plants and recalculate live average rating
-  const plants: Plant[] = INITIAL_PLANTS.map((base) => {
+  const refreshPlantsFromDb = async () => {
+    try {
+      const apiPlants = await nurseryApi.getPlants(false);
+      setDbPlants(apiPlants.map(mapApiPlant));
+      setDbConnected(true);
+    } catch {
+      setDbConnected(false);
+    }
+  };
+
+  useEffect(() => {
+    refreshPlantsFromDb();
+  }, []);
+
+  // Use live MySQL plants when Java API is running, otherwise fallback to INITIAL_PLANTS
+  const basePlants = dbPlants ?? INITIAL_PLANTS;
+  const plants: Plant[] = basePlants.map((base) => {
     const added = extraReviews[base.id] ?? [];
     if (added.length === 0) return base;
     const baseTotalScore = (base.rating ?? 0) * base.reviewCount;
@@ -223,6 +243,31 @@ export default function App() {
     };
     setOrders((prev) => [newOrder, ...prev]);
     setCart([]);
+
+    // Persist to MySQL via Java REST API when connected
+    if (dbConnected) {
+      const custId = profile?.customerId ?? 1;
+      nurseryApi
+        .placeOrder({
+          customerId: custId,
+          deliveryAddress: orderInput.address,
+          city: orderInput.city,
+          pincode: orderInput.pinCode || '560038',
+          contactNumber: orderInput.phone,
+          paymentMethod:
+            orderInput.paymentMethod === 'Cash on Delivery'
+              ? 'Cash on Delivery'
+              : 'Online Payment - Demo Mode',
+          orderNotes: 'Placed from Root & Bloom Web Storefront',
+          items: orderInput.items.map((i) => ({
+            plantId: Number(i.plantId),
+            quantity: i.quantity,
+          })),
+        })
+        .then(() => refreshPlantsFromDb())
+        .catch((err) => console.error('MySQL order sync failed:', err));
+    }
+
     return newOrder;
   };
 
@@ -342,10 +387,22 @@ export default function App() {
             >
               About
             </button>
+            <button
+              type="button"
+              onClick={() => setAdminOpen(true)}
+              className="px-3 py-1 rounded-full bg-[#E8EEDB] text-[#123D25] hover:bg-[#dce6c8] transition-colors font-semibold"
+            >
+              Admin Console
+            </button>
           </div>
 
-          <p className="text-[12px] text-[#667368]">
-            © 2026 Root &amp; Bloom Nursery
+          <p className="text-[12px] text-[#667368] flex items-center gap-2">
+            <span
+              className={`inline-block w-2 h-2 rounded-full ${
+                dbConnected ? 'bg-[#17652F]' : 'bg-amber-500'
+              }`}
+            />
+            <span>{dbConnected ? 'MySQL Live' : 'Offline Preview'} · © 2026 Root &amp; Bloom Nursery</span>
           </p>
         </div>
       </footer>
@@ -392,6 +449,16 @@ export default function App() {
         onToggleWishlist={handleToggleWishlist}
         onAddToCart={(plant) => handleAddToCart(plant)}
         onOpenPlantDetail={(id) => setActivePlantId(id)}
+        onOpenAdmin={() => {
+          setProfileOpen(false);
+          setAdminOpen(true);
+        }}
+      />
+
+      <AdminDashboardModal
+        open={adminOpen}
+        onClose={() => setAdminOpen(false)}
+        onDataChanged={refreshPlantsFromDb}
       />
     </div>
   );

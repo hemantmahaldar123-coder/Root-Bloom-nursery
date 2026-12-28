@@ -64,11 +64,13 @@ export interface CartItem {
 }
 
 export interface UserProfile {
+  customerId?: number;
   name: string;
   email: string;
   phone: string;
   city: string;
   address: string;
+  pincode?: string;
 }
 
 export interface OrderRecord {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Heart, LogOut, Package, ShoppingCart, Trash2, User, X } from 'lucide-react';
+import { Heart, LogOut, Package, ShieldCheck, ShoppingCart, Trash2, User, X } from 'lucide-react';
 import { OrderRecord, Plant, UserProfile } from '../types/nursery';
+import { nurseryApi } from '../services/api';
 
 interface ProfileModalProps {
   open: boolean;
@@ -14,6 +15,7 @@ interface ProfileModalProps {
   onToggleWishlist: (plantId: string) => void;
   onAddToCart: (plant: Plant) => void;
   onOpenPlantDetail: (plantId: string) => void;
+  onOpenAdmin?: () => void;
 }
 
 export function ProfileModal({
@@ -28,6 +30,7 @@ export function ProfileModal({
   onToggleWishlist,
   onAddToCart,
   onOpenPlantDetail,
+  onOpenAdmin,
 }: ProfileModalProps) {
   const [tab, setTab] = useState<'account' | 'wishlist' | 'orders'>('account');
   const [name, setName] = useState('');
@@ -35,6 +38,8 @@ export function ProfileModal({
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
   const [address, setAddress] = useState('');
+  const [password, setPassword] = useState('customer123');
+  const [authError, setAuthError] = useState('');
 
   useEffect(() => {
     if (open) {
@@ -50,16 +55,26 @@ export function ProfileModal({
 
   const savedPlants = plants.filter((p) => wishlist.includes(p.id));
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim()) return;
-    onSaveProfile({
-      name: name.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      city: city.trim(),
-      address: address.trim(),
-    });
+    if (!email.trim()) return;
+    setAuthError('');
+    try {
+      const c = await nurseryApi.loginCustomer(email.trim(), password);
+      onSaveProfile(c);
+    } catch {
+      if (!name.trim()) {
+        setAuthError('Invalid MySQL login (or enter your full name to register/save locally).');
+        return;
+      }
+      onSaveProfile({
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        city: city.trim(),
+        address: address.trim(),
+      });
+    }
   };
 
   return (
@@ -85,6 +100,19 @@ export function ProfileModal({
             <p className="text-[12.5px] text-[#5B685E]">
               Manage your saved plants, orders, and delivery preferences.
             </p>
+            {onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#123D25] text-white text-[11.5px] font-semibold hover:bg-[#17652F]"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#83B65C]" />
+                Admin / Nursery Manager Portal
+              </button>
+            )}
+            {authError && (
+              <p className="mt-1.5 text-[12px] text-red-700">{authError}</p>
+            )}
           </div>
           <button
             type="button"

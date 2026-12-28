@@ -3,6 +3,7 @@ package com.plantnursery;
 import com.plantnursery.config.DBConnection;
 import com.plantnursery.controller.AppController;
 import com.plantnursery.view.common.Theme;
+import com.plantnursery.web.WebApiServer;
 
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
@@ -27,6 +28,8 @@ public class Main {
                         JOptionPane.ERROR_MESSAGE);
                 System.exit(1);
             }
+
+            WebApiServer.startIfNotRunning(8080);
 
             JFrame frame = new JFrame("Root & Bloom Nursery — Plant Nursery Management System");
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
